@@ -1,0 +1,421 @@
+# Forex AI System - Microservice Architecture (Docker Compose)
+# This decomposes the monolithic app into 7 independent services
+# Required for production: docker-compose -f docker-compose.yml -f docker-compose.microservices.yml -f docker-compose.prod.yml up -d
+
+version: "3.9"
+
+services:
+  # ─────────────────────────────────────────────
+  # 1. API GATEWAY — unified entry point, auth, routing
+  # ─────────────────────────────────────────────
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: forex-gateway
+    restart: unless-stopped
+    command: python -m forex_ai_system.main --service gateway
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ai-core:
+        condition: service_started
+      strategy:
+        condition: service_started
+      risk:
+        condition: service_started
+    env_file:
+      - .env
+    environment:
+      SERVICE_TYPE: gateway
+      AI_CORE_URL: http://ai-core:8010
+      STRATEGY_URL: http://strategy:8020
+      RISK_URL: http://risk:8030
+      EXECUTION_URL: http://execution:8040
+      DATA_URL: http://data:8050
+      EVALUATION_URL: http://evaluation:8060
+    ports:
+      - "8000:8000"
+    volumes:
+      - app_logs:/var/log/forex-ai
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+    networks:
+      - forex-network
+
+  # ─────────────────────────────────────────────
+  # 2. AI CORE — LSTM, Ensemble, Online Learner, Signal Generation
+  # ─────────────────────────────────────────────
+  ai-core:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: forex-ai-core
+    restart: unless-stopped
+    command: python -m forex_ai_system.main --service ai-core
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      data:
+        condition: service_started
+    env_file:
+      - .env
+    environment:
+      SERVICE_TYPE: ai_core
+      DATA_URL: http://data:8050
+    ports:
+      - "8010:8010"
+    volumes:
+      - app_data:/data/forex-ai
+      - app_logs:/var/log/forex-ai
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8010/health/ai"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: "4.0"
+          memory: 8G
+        reservations:
+          cpus: "1.0"
+          memory: 2G
+    networks:
+      - forex-network
+
+  # ─────────────────────────────────────────────
+  # 3. STRATEGY — MetaStrategy, Optimizer, Baseline, Attribution
+  # ─────────────────────────────────────────────
+  strategy:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: forex-strategy
+    restart: unless-stopped
+    command: python -m forex_ai_system.main --service strategy
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      SERVICE_TYPE: strategy
+    ports:
+      - "8020:8020"
+    volumes:
+      - app_logs:/var/log/forex-ai
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8020/health/strategy"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 2G
+    networks:
+      - forex-network
+
+  # ─────────────────────────────────────────────
+  # 4. RISK MANAGEMENT — 13 rules, circuit breakers, capital protection
+  # ─────────────────────────────────────────────
+  risk:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: forex-risk
+    restart: unless-stopped
+    command: python -m forex_ai_system.main --service risk
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      SERVICE_TYPE: risk
+    ports:
+      - "8030:8030"
+    volumes:
+      - app_logs:/var/log/forex-ai
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8030/health/risk"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+    networks:
+      - forex-network
+
+  # ─────────────────────────────────────────────
+  # 5. EXECUTION — Broker abstraction, order management, MT5
+  # ─────────────────────────────────────────────
+  execution:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: forex-execution
+    restart: unless-stopped
+    command: python -m forex_ai_system.main --service execution
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      risk:
+        condition: service_started
+    env_file:
+      - .env
+    environment:
+      SERVICE_TYPE: execution
+      RISK_URL: http://risk:8030
+    ports:
+      - "8040:8040"
+    volumes:
+      - app_logs:/var/log/forex-ai
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8040/health/execute"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 1G
+    networks:
+      - forex-network
+
+  # ─────────────────────────────────────────────
+  # 6. DATA SERVICE — Market data ingestion, normalization, caching
+  # ─────────────────────────────────────────────
+  data:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: forex-data
+    restart: unless-stopped
+    command: python -m forex_ai_system.main --service data
+    depends_on:
+      redis:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      SERVICE_TYPE: data
+    ports:
+      - "8050:8050"
+    volumes:
+      - app_logs:/var/log/forex-ai
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8050/health/data"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 2G
+    networks:
+      - forex-network
+
+  # ─────────────────────────────────────────────
+  # 7. EVALUATION — Backtesting, Attribution, Live Validation
+  # ─────────────────────────────────────────────
+  evaluation:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: forex-evaluation
+    restart: unless-stopped
+    command: python -m forex_ai_system.main --service evaluation
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      data:
+        condition: service_started
+    env_file:
+      - .env
+    environment:
+      SERVICE_TYPE: evaluation
+      DATA_URL: http://data:8050
+    ports:
+      - "8060:8060"
+    volumes:
+      - app_logs:/var/log/forex-ai
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8060/health/eval"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 4G
+    networks:
+      - forex-network
+
+  # ─────────────────────────────────────────────
+  # MONITORING STACK
+  # ─────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: forex-prometheus
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=30d"
+      - "--web.enable-lifecycle"
+    volumes:
+      - ./deployment/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deployment/prometheus/alerts:/etc/prometheus/alerts:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    depends_on:
+      - gateway
+    networks:
+      - forex-network
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: forex-alertmanager
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+      - "--storage.path=/alertmanager"
+    volumes:
+      - ./deployment/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager_data:/alertmanager
+    ports:
+      - "9093:9093"
+    networks:
+      - forex-network
+
+  loki:
+    image: grafana/loki:3.0.0
+    container_name: forex-loki
+    restart: unless-stopped
+    command:
+      - "-config.file=/etc/loki/loki-config.yml"
+    volumes:
+      - ./deployment/loki/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - loki_data:/data/loki
+    ports:
+      - "3100:3100"
+    networks:
+      - forex-network
+
+  promtail:
+    image: grafana/promtail:3.0.0
+    container_name: forex-promtail
+    restart: unless-stopped
+    command:
+      - "-config.file=/etc/promtail/promtail-config.yml"
+    volumes:
+      - ./deployment/loki/promtail-config.yml:/etc/promtail/promtail-config.yml:ro
+      - app_logs:/var/log/forex-ai:ro
+      - nginx_logs:/var/log/nginx:ro
+    depends_on:
+      - loki
+    networks:
+      - forex-network
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    container_name: forex-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-change-me}
+      GF_SECURITY_ADMIN_USER: admin
+      GF_INSTALL_PLUGINS: grafana-piechart-panel
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_AUTH_BASIC_ENABLED: "true"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./deployment/grafana/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./deployment/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+    ports:
+      - "3001:3000"
+    depends_on:
+      - prometheus
+      - loki
+    networks:
+      - forex-network
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.15.0
+    container_name: forex-postgres-exporter
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_NAME: "postgresql://forex_user:${POSTGRES_PASSWORD:-forex_pass}@postgres:5432/forex_ai_db?sslmode=disable"
+    ports:
+      - "9187:9187"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - forex-network
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.66.0
+    container_name: forex-redis-exporter
+    restart: unless-stopped
+    environment:
+      REDIS_ADDR: redis://redis:6379
+    ports:
+      - "9121:9121"
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - forex-network
+
+volumes:
+  prometheus_data:
+    driver: local
+  alertmanager_data:
+    driver: local
+  grafana_data:
+    driver: local
+  loki_data:
+    driver: local
+  nginx_logs:
+    driver: local
+
+networks:
+  forex-network:
+    driver: bridge

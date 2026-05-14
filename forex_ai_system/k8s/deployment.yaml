@@ -1,0 +1,164 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: forex-ai-app
+  namespace: forex-ai-system
+  labels:
+    app: forex-ai-app
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: forex-ai-app
+  template:
+    metadata:
+      labels:
+        app: forex-ai-app
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: app
+          image: ghcr.io/forex-ai-system/app:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+              name: http
+            - containerPort: 9090
+              name: metrics
+          envFrom:
+            - configMapRef:
+                name: forex-ai-config
+            - secretRef:
+                name: forex-ai-secrets
+            - secretRef:
+                name: forex-ai-db
+            - secretRef:
+                name: forex-ai-redis
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+            limits:
+              cpu: "2"
+              memory: "4Gi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 2
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 30
+          volumeMounts:
+            - name: models-data
+              mountPath: /app/data/models
+            - name: logs-data
+              mountPath: /app/logs
+      volumes:
+        - name: models-data
+          persistentVolumeClaim:
+            claimName: forex-ai-models-pvc
+        - name: logs-data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: forex-ai-app
+  namespace: forex-ai-system
+spec:
+  selector:
+    app: forex-ai-app
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+    - name: metrics
+      port: 9090
+      targetPort: 9090
+  type: ClusterIP
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: forex-ai-models-pvc
+  namespace: forex-ai-system
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+  storageClassName: standard
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: celery-worker
+  namespace: forex-ai-system
+  labels:
+    app: celery-worker
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: celery-worker
+  template:
+    metadata:
+      labels:
+        app: celery-worker
+    spec:
+      terminationGracePeriodSeconds: 120
+      containers:
+        - name: worker
+          image: ghcr.io/forex-ai-system/app:latest
+          imagePullPolicy: Always
+          command: ["celery", "-A", "forex_ai_system.tasks", "worker", "--loglevel=info", "--concurrency=4"]
+          envFrom:
+            - configMapRef:
+                name: forex-ai-config
+            - secretRef:
+                name: forex-ai-secrets
+            - secretRef:
+                name: forex-ai-db
+            - secretRef:
+                name: forex-ai-redis
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+            limits:
+              cpu: "2"
+              memory: "4Gi"
+          volumeMounts:
+            - name: models-data
+              mountPath: /app/data/models
+      volumes:
+        - name: models-data
+          persistentVolumeClaim:
+            claimName: forex-ai-models-pvc

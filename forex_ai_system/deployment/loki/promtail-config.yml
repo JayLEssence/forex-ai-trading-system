@@ -1,0 +1,107 @@
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+
+positions:
+  filename: /data/promtail/positions.yml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+scrape_configs:
+  - job_name: app
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: app
+          service: ai-core
+          __path__: /var/log/forex-ai/app/*.log
+    pipeline_stages:
+      - json:
+          expressions:
+            level: level
+            logger: logger
+            message: message
+      - labels:
+          level:
+          logger:
+
+  - job_name: app_errors
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: app
+          service: ai-core
+          level: error
+          __path__: /var/log/forex-ai/error/*.log
+    pipeline_stages:
+      - json:
+          expressions:
+            level: level
+            logger: logger
+            message: message
+
+  - job_name: trading
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: app
+          stream: trading
+          __path__: /var/log/forex-ai/trading/*.log
+    pipeline_stages:
+      - json:
+          expressions:
+            symbol: symbol
+            strategy: strategy
+            direction: direction
+            pnl: pnl
+      - labels:
+          symbol:
+          strategy:
+          direction:
+
+  - job_name: risk
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: app
+          stream: risk
+          __path__: /var/log/forex-ai/risk/*.log
+
+  - job_name: nginx
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: nginx
+          __path__: /var/log/nginx/access.log
+    pipeline_stages:
+      - json:
+          expressions:
+            status: status
+            request_time: request_time
+      - labels:
+          status:
+
+  - job_name: nginx_error
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: nginx
+          __path__: /var/log/nginx/error.log
+      - json:
+          expressions:
+            level: level
+
+  - job_name: system
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: system
+          __path__: /var/log/syslog

@@ -1,0 +1,74 @@
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+*.egg
+.eggs/
+
+# Virtual environment
+venv/
+.venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Database
+*.db
+*.sqlite3
+
+# Logs
+logs/
+*.log
+
+# Data
+/data/
+data/
+
+# Models
+/models/
+*.h5
+*.pkl
+*.joblib
+
+# Node
+node_modules/
+.next/
+
+# Docker
+docker-compose.override.yml
+
+# Secrets
+*.pem
+*.key
+*.cert
+ssl/
+
+# Testing
+.coverage
+htmlcov/
+.coverage.*
+coverage.xml
+.pytest_cache/
+
+# Distribution
+dist/
+*.tar.gz
+
+# Monitoring
+prometheus/
+grafana/

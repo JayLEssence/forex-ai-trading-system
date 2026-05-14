@@ -1,0 +1,124 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: risk-cluster
+  namespace: forex-ai-system
+  labels:
+    app: risk-cluster
+    node-type: risk-safety
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: risk-cluster
+  template:
+    metadata:
+      labels:
+        app: risk-cluster
+        node-type: risk-safety
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: risk-engine
+          image: ghcr.io/forex-ai-system/risk:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8030
+              name: api
+            - containerPort: 9090
+              name: metrics
+          envFrom:
+            - configMapRef:
+                name: forex-ai-config
+            - secretRef:
+                name: forex-ai-secrets
+          env:
+            - name: SERVICE_TYPE
+              value: "risk"
+            - name: SERVICE_PORT
+              value: "8030"
+            - name: STRATEGY_CLUSTER_URL
+              value: "http://strategy-cluster:8020"
+            - name: EXECUTION_CLUSTER_URL
+              value: "http://execution-cluster:8040"
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+            limits:
+              cpu: "2"
+              memory: "2Gi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8030
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8030
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 2
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: risk-cluster
+  namespace: forex-ai-system
+  labels:
+    app: risk-cluster
+    node-type: risk-safety
+spec:
+  selector:
+    app: risk-cluster
+  ports:
+    - name: api
+      port: 8030
+      targetPort: 8030
+    - name: metrics
+      port: 9090
+      targetPort: 9090
+  type: ClusterIP
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: risk-cluster-hpa
+  namespace: forex-ai-system
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: risk-cluster
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 65
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 30
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 30
+    scaleDown:
+      stabilizationWindowSeconds: 120
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 120

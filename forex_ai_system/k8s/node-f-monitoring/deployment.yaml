@@ -1,0 +1,223 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: monitoring-cluster
+  namespace: forex-ai-system
+  labels:
+    app: monitoring-cluster
+    node-type: monitoring
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: monitoring-cluster
+  template:
+    metadata:
+      labels:
+        app: monitoring-cluster
+        node-type: monitoring
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: health-orchestrator
+          image: ghcr.io/forex-ai-system/monitoring:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8060
+              name: api
+            - containerPort: 9090
+              name: metrics
+          envFrom:
+            - configMapRef:
+                name: forex-ai-config
+            - secretRef:
+                name: forex-ai-secrets
+          env:
+            - name: SERVICE_TYPE
+              value: "monitoring"
+            - name: SERVICE_PORT
+              value: "8060"
+            - name: PROMETHEUS_URL
+              value: "http://prometheus-operated:9090"
+            - name: EVENT_BUS_TYPE
+              value: "kafka"
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: "kafka-cluster-kafka-bootstrap:9092"
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1"
+              memory: "1Gi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8060
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: monitoring-cluster
+  namespace: forex-ai-system
+  labels:
+    app: monitoring-cluster
+    node-type: monitoring
+spec:
+  selector:
+    app: monitoring-cluster
+  ports:
+    - name: api
+      port: 8060
+      targetPort: 8060
+    - name: metrics
+      port: 9090
+      targetPort: 9090
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: failover-coordinator
+  namespace: forex-ai-system
+  labels:
+    app: failover-coordinator
+    node-type: monitoring
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: failover-coordinator
+  template:
+    metadata:
+      labels:
+        app: failover-coordinator
+        node-type: monitoring
+    spec:
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: failover-coordinator
+              topologyKey: kubernetes.io/hostname
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: coordinator
+          image: ghcr.io/forex-ai-system/monitoring:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8061
+              name: api
+            - containerPort: 9090
+              name: metrics
+          env:
+            - name: SERVICE_TYPE
+              value: "failover-coordinator"
+            - name: SERVICE_PORT
+              value: "8061"
+            - name: COORDINATOR_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          envFrom:
+            - configMapRef:
+                name: forex-ai-config
+          resources:
+            requests:
+              cpu: "200m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8061
+            periodSeconds: 10
+            failureThreshold: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: failover-coordinator
+  namespace: forex-ai-system
+  labels:
+    app: failover-coordinator
+spec:
+  selector:
+    app: failover-coordinator
+  ports:
+    - name: api
+      port: 8061
+      targetPort: 8061
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: capital-scaler
+  namespace: forex-ai-system
+  labels:
+    app: capital-scaler
+    node-type: risk-safety
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: capital-scaler
+  template:
+    metadata:
+      labels:
+        app: capital-scaler
+    spec:
+      containers:
+        - name: scaler
+          image: ghcr.io/forex-ai-system/monitoring:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8062
+              name: api
+          env:
+            - name: SERVICE_TYPE
+              value: "capital-scaler"
+            - name: SERVICE_PORT
+              value: "8062"
+          envFrom:
+            - configMapRef:
+                name: forex-ai-config
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: capital-scaler
+  namespace: forex-ai-system
+spec:
+  selector:
+    app: capital-scaler
+  ports:
+    - name: api
+      port: 8062
+      targetPort: 8062
+  type: ClusterIP

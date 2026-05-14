@@ -1,0 +1,129 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: data-cluster
+  namespace: forex-ai-system
+  labels:
+    app: data-cluster
+    node-type: data-analytics
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: data-cluster
+  template:
+    metadata:
+      labels:
+        app: data-cluster
+        node-type: data-analytics
+    spec:
+      terminationGracePeriodSeconds: 90
+      containers:
+        - name: data-ingestion
+          image: ghcr.io/forex-ai-system/data:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8050
+              name: api
+            - containerPort: 9090
+              name: metrics
+          envFrom:
+            - configMapRef:
+                name: forex-ai-config
+            - secretRef:
+                name: forex-ai-secrets
+          env:
+            - name: SERVICE_TYPE
+              value: "data"
+            - name: SERVICE_PORT
+              value: "8050"
+            - name: SIGNAL_CLUSTER_URL
+              value: "http://signal-cluster:8010"
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+            limits:
+              cpu: "2"
+              memory: "4Gi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8050
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8050
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 2
+          volumeMounts:
+            - name: data-cache
+              mountPath: /app/data/cache
+      volumes:
+        - name: data-cache
+          emptyDir:
+            sizeLimit: "10Gi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: data-cluster
+  namespace: forex-ai-system
+  labels:
+    app: data-cluster
+    node-type: data-analytics
+spec:
+  selector:
+    app: data-cluster
+  ports:
+    - name: api
+      port: 8050
+      targetPort: 8050
+    - name: metrics
+      port: 9090
+      targetPort: 9090
+  type: ClusterIP
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: data-cluster-hpa
+  namespace: forex-ai-system
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: data-cluster
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 60
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 60
+    scaleDown:
+      stabilizationWindowSeconds: 120
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 120

@@ -1,0 +1,103 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway-blue
+  namespace: forex-ai-system
+  labels:
+    app: gateway
+    color: blue
+    deployment-group: gateway
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: gateway
+      color: blue
+  template:
+    metadata:
+      labels:
+        app: gateway
+        color: blue
+        deployment-group: gateway
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: gateway
+          image: ghcr.io/forex-ai-system/gateway:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+              name: http
+            - containerPort: 9090
+              name: metrics
+          envFrom:
+            - configMapRef:
+                name: forex-ai-config
+            - secretRef:
+                name: forex-ai-secrets
+          env:
+            - name: DEPLOYMENT_COLOR
+              value: "blue"
+            - name: SERVICE_TYPE
+              value: "gateway"
+            - name: SIGNAL_CLUSTER_URL
+              value: "http://signal-cluster:8010"
+            - name: STRATEGY_CLUSTER_URL
+              value: "http://strategy-cluster:8020"
+            - name: RISK_CLUSTER_URL
+              value: "http://risk-cluster:8030"
+            - name: EXECUTION_CLUSTER_URL
+              value: "http://execution-cluster:8040"
+            - name: DATA_CLUSTER_URL
+              value: "http://data-cluster:8050"
+            - name: MONITORING_CLUSTER_URL
+              value: "http://monitoring-cluster:8060"
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1"
+              memory: "1Gi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 2
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway-blue
+  namespace: forex-ai-system
+  labels:
+    app: gateway
+    color: blue
+spec:
+  selector:
+    app: gateway
+    color: blue
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+    - name: metrics
+      port: 9090
+      targetPort: 9090
+  type: ClusterIP

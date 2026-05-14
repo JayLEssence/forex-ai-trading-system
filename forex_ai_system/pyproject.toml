@@ -1,0 +1,92 @@
+[project]
+name = "forex-ai-system"
+version = "1.0.0"
+description = "Institutional-Grade AI Forex Trading Chatbot System"
+requires-python = ">=3.12"
+license = {text = "Proprietary"}
+authors = [
+    {name = "Forex AI Engineering Team"}
+]
+
+dependencies = [
+    "fastapi>=0.100.0,<1.0.0",
+    "uvicorn[standard]>=0.20.0,<1.0.0",
+    "sqlalchemy>=2.0.0,<3.0.0",
+    "alembic>=1.10.0,<2.0.0",
+    "asyncpg>=0.28.0,<1.0.0",
+    "psycopg2-binary>=2.9.0,<3.0.0",
+    "python-jose[cryptography]>=3.3.0,<4.0.0",
+    "passlib[bcrypt]>=1.7.4,<2.0.0",
+    "python-telegram-bot>=20.0,<22.0",
+    "pandas>=2.0.0,<3.0.0",
+    "numpy>=1.24.0,<2.0.0",
+    "scikit-learn>=1.2.0,<2.0.0",
+    "ta>=0.10.0,<1.0.0",
+    "yfinance>=0.2.0,<1.0.0",
+    "pydantic>=2.0.0,<3.0.0",
+    "pydantic-settings>=2.0.0,<3.0.0",
+    "python-dotenv>=1.0.0,<2.0.0",
+    "httpx>=0.24.0,<1.0.0",
+    "websockets>=10.0,<14.0",
+    "aiofiles>=23.0.0,<25.0.0",
+    "python-multipart>=0.0.5",
+    "jinja2>=3.1.0,<4.0.0",
+    "loguru>=0.6.0,<1.0.0",
+    "pydantic-extra-types>=2.0.0",
+    "python-dateutil>=2.8.0",
+    "cachetools>=5.0.0",
+    "tenacity>=8.0.0",
+    "textblob>=0.15.0",
+    "vaderSentiment>=3.3.0",
+    "psutil>=5.9.0",
+    "aiohttp>=3.9.0,<4.0.0",
+    "redis>=5.0.0,<6.0.0",
+    "celery>=5.3.0,<6.0.0",
+    "prometheus-client>=0.15.0,<1.0.0",
+    "aiosqlite>=0.20.0,<1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ipython>=8.0.0",
+    "ipdb>=0.13.0",
+    "watchfiles>=0.20.0",
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+    "pytest-watch>=4.2.0",
+]
+ml = [
+    "tensorflow>=2.12.0,<3.0.0",
+    "torch>=2.0.0,<3.0.0",
+]
+all = [
+    "forex-ai-system[dev,ml]",
+]
+
+[build-system]
+requires = ["setuptools>=75.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["forex_ai_system*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+ignore_missing_imports = true
+disallow_untyped_defs = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+markers = [
+    "chaos: Chaos engineering tests for failure scenarios",
+    "integration: Integration tests spanning multiple components",
+]

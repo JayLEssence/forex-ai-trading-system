@@ -1,0 +1,244 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: forex-ai-multinode-policy
+  namespace: forex-ai-system
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+        - podSelector:
+            matchLabels:
+              app: gateway
+      ports:
+        - port: 8000
+          protocol: TCP
+    - from:
+        - podSelector:
+            matchLabels:
+              node-type: monitoring
+      ports:
+        - port: 9090
+          protocol: TCP
+    - from:
+        - podSelector:
+            matchLabels:
+              app: gateway
+      ports:
+        - port: 8010
+        - port: 8020
+        - port: 8030
+        - port: 8040
+        - port: 8050
+        - port: 8060
+        - port: 8061
+        - port: 8062
+    - from:
+        - podSelector:
+            matchLabels:
+              node-type: signal-generation
+      ports:
+        - port: 8020
+        - port: 8050
+    - from:
+        - podSelector:
+            matchLabels:
+              node-type: strategy-decision
+      ports:
+        - port: 8030
+    - from:
+        - podSelector:
+            matchLabels:
+              node-type: execution
+      ports:
+        - port: 8030
+    - from:
+        - podSelector:
+            matchLabels:
+              app: kafka
+      ports:
+        - port: 9092
+        - port: 9093
+        - port: 9094
+    - from:
+        - podSelector:
+            matchLabels:
+              app: failover-coordinator
+      ports:
+        - port: 8061
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: postgres
+      ports:
+        - port: 5432
+    - to:
+        - podSelector:
+            matchLabels:
+              app: redis
+      ports:
+        - port: 6379
+    - to:
+        - podSelector:
+            matchLabels:
+              app: kafka
+      ports:
+        - port: 9092
+        - port: 9094
+    - to:
+        - podSelector:
+            matchLabels:
+              app: monitoring-cluster
+      ports:
+        - port: 8060
+        - port: 8061
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kafka-network-policy
+  namespace: forex-ai-system
+spec:
+  podSelector:
+    matchLabels:
+      app: kafka
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: gateway
+        - podSelector:
+            matchLabels:
+              node-type: signal-generation
+        - podSelector:
+            matchLabels:
+              node-type: strategy-decision
+        - podSelector:
+            matchLabels:
+              node-type: risk-safety
+        - podSelector:
+            matchLabels:
+              node-type: execution
+        - podSelector:
+            matchLabels:
+              node-type: data-analytics
+        - podSelector:
+            matchLabels:
+              node-type: monitoring
+        - podSelector:
+            matchLabels:
+              app: failover-coordinator
+      ports:
+        - port: 9092
+        - port: 9094
+    - from:
+        - podSelector:
+            matchLabels:
+              app: kafka
+      ports:
+        - port: 9093
+        - port: 9094
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: kafka
+      ports:
+        - port: 9093
+        - port: 9094
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: monitoring-network-policy
+  namespace: forex-ai-system
+spec:
+  podSelector:
+    matchLabels:
+      node-type: monitoring
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: gateway
+        - podSelector:
+            matchLabels:
+              app: failover-coordinator
+      ports:
+        - port: 8060
+        - port: 8061
+        - port: 8062
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: prometheus-egress
+  namespace: forex-ai-system
+spec:
+  podSelector:
+    matchLabels:
+      app: prometheus
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector: {}
+      ports:
+        - port: 9090
+        - port: 8010
+        - port: 8020
+        - port: 8030
+        - port: 8040
+        - port: 8050
+        - port: 8060
+        - port: 8061
+        - port: 8062
+        - port: 5432
+        - port: 6379
+        - port: 9121
+        - port: 9187
+        - port: 9113
+        - port: 9100
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP

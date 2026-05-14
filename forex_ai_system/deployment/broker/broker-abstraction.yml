@@ -1,0 +1,79 @@
+# Broker Abstraction Layer Configuration
+# This configures the broker adapters and failover behavior
+# No trading/ML logic is modified — only infrastructure routing
+
+broker_interface:
+  default_adapter: mt5
+  health_check_interval_seconds: 15
+  fallback_delay_ms: 100
+  max_retries_per_request: 3
+  retry_backoff_ms: [100, 500, 2000]
+
+adapters:
+  mt5:
+    type: mt5
+    priority: 1
+    enabled: true
+    config:
+      server: ${MT5_SERVER}
+      login: ${MT5_LOGIN}
+      password: ${MT5_PASSWORD}
+      timeout_ms: 60000
+      max_retries: 3
+      demo_mode: ${MT5_DEMO:-true}
+    rate_limits:
+      max_orders_per_minute: 10
+      max_quotes_per_second: 50
+    health:
+      required_latency_ms: 500
+      required_uptime_percent: 99.5
+      check_endpoint: "ping"
+
+  simulated:
+    type: simulated
+    priority: 2
+    enabled: true
+    config:
+      slippage_pips: 1.0
+      latency_ms: 50
+      fill_probability: 0.95
+      max_position_hedging: true
+      initial_balance: 10000
+
+  api_provider:
+    type: rest_api
+    priority: 3
+    enabled: false
+    config:
+      base_url: ${API_BROKER_URL:-""}
+      api_key: ${API_BROKER_KEY:-""}
+      secret: ${API_BROKER_SECRET:-""}
+      timeout_ms: 30000
+
+fallback_chain:
+  - mt5
+  - simulated
+  - api_provider
+
+failover_rules:
+  disconnect_threshold_seconds: 30
+  degraded_latency_ms: 1000
+  critical_latency_ms: 5000
+  max_consecutive_failures: 3
+  circuit_breaker_reset_seconds: 300
+
+# Per-environment broker config
+environments:
+  development:
+    active_adapter: simulated
+    allow_live_trading: false
+  staging:
+    active_adapter: mt5
+    mt5_demo: true
+    allow_live_trading: false
+  production:
+    active_adapter: mt5
+    mt5_demo: false
+    allow_live_trading: true
+    require_health_check: true
+    require_risk_approval: true

@@ -1,0 +1,71 @@
+# --- Environment & Secrets ---
+.env
+.env.local
+.env.*.local
+*.env
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+pip-log.txt
+pip-delete-this-directory.txt
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.hypothesis/
+
+# --- Virtual environment ---
+.venv/
+
+# --- IDE ---
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+
+# --- Logs ---
+logs/
+*.log
+
+# --- Data / Models / ML assets ---
+data/models/*.h5
+data/models/*.pkl
+data/models/*.joblib
+data/raw/
+data/processed/
+data/circuit_breaker_state.pkl
+
+# --- Dashboard (Next.js) ---
+forex_ai_system/dashboard/.next/
+forex_ai_system/dashboard/out/
+forex_ai_system/dashboard/node_modules/
+
+# --- Python package build artifacts ---
+*.egg-info/
+dist/
+build/
+*.egg
+
+# --- Docker ---
+docker-compose.override.yml
+
+# --- Migration generated files ---
+forex_ai_system/alembic/versions/*.pyc
+
+# --- Reports / output ---
+reports/
+output/
+*.html
